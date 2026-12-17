@@ -13,18 +13,7 @@ Version 1.1 builds on the BRAKER4 source snapshot listed in
 and validation of the annotation workflow. Use new output and work roots.
 See [validation scope](docs/VALIDATION.md).
 
-## Downloads and version history
-
-| Version | Source download | Commit | When to use |
-| --- | --- | --- | --- |
-| **1.1** | [ZIP](https://github.com/veryxing565/gene-annotation-v1/archive/dc677878012f6c18145f0be04ca64cece9ef8fbc.zip) · [tar.gz](https://github.com/veryxing565/gene-annotation-v1/archive/dc677878012f6c18145f0be04ca64cece9ef8fbc.tar.gz) | [`dc67787`](https://github.com/veryxing565/gene-annotation-v1/tree/dc677878012f6c18145f0be04ca64cece9ef8fbc) | Recommended for new runs. Parallel filtering, sequential assessment and stricter checks for local compleasm results. |
-| **1.0 (1.0.0rc1)** | [ZIP](https://github.com/veryxing565/gene-annotation-v1/archive/f0d332378bcc67c98341c35201220e41d6b9beac.zip) · [tar.gz](https://github.com/veryxing565/gene-annotation-v1/archive/f0d332378bcc67c98341c35201220e41d6b9beac.tar.gz) | [`f0d3323`](https://github.com/veryxing565/gene-annotation-v1/tree/f0d332378bcc67c98341c35201220e41d6b9beac) | Reproduce earlier runs. The original version identifier is `1.0.0rc1`. |
-
-Each link points to a fixed commit, so updating `main` leaves earlier downloads unchanged.
-Extract the archive and follow the README inside it. GitHub source downloads
-use a commit-based directory name and omit the generated checksum manifest.
-
-[Read the changelog](CHANGELOG.md) · [Compare 1.0 with 1.1](https://github.com/veryxing565/gene-annotation-v1/compare/f0d332378bcc67c98341c35201220e41d6b9beac...dc677878012f6c18145f0be04ca64cece9ef8fbc)
+See [GitHub Releases](https://github.com/veryxing565/gene-annotation-v1/releases) for versioned source archives and the [changelog](CHANGELOG.md) for upgrade instructions.
 
 ## What it does
 
