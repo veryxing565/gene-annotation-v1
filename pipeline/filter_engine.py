@@ -132,6 +132,38 @@ def copy_tree(source, target):
         copy_file(path, target / path.relative_to(source))
 
 
+def archive_augustus(source, target):
+    """Materialize the stock profile alias, rejecting every other link."""
+    source, target = no_symlinks(Path(source)), no_symlinks(Path(target))
+    alias = source / 'profile/default.qij'
+    profile = source / 'profile/blosum62.qij'
+    files = {}
+    for path in source.rglob('*'):
+        if path.is_symlink():
+            assert path == alias and os.readlink(path) == 'blosum62.qij', str(path)
+            assert no_symlinks(profile).is_file(), str(profile)
+            files[path.relative_to(source)] = profile
+        elif path.is_file():
+            files[path.relative_to(source)] = no_symlinks(path)
+        else:
+            assert path.is_dir(), str(path)
+    if target.exists():
+        assert set(files) == {f.relative_to(target) for f in regular_tree(target)}
+    target.mkdir(exist_ok=True, parents=True)
+    for rel, path in files.items():
+        copy_file(path, target / rel)
+    assert regular_tree(target) == {target / rel for rel in files}
+
+
+def check_local_cache(database):
+    """Fail early if the installed local library would require downloading."""
+    db = Path(database)
+    assert (db / 'file_versions.tsv').is_file() and (db / 'file_versions.tsv').stat().st_size
+    assert not (db / 'file_versions.tsv.tmp').exists(), 'Incomplete cache update'
+    for name in ('placement_files', 'eukaryota_odb12.2', 'arachnida_odb12.2', 'arthropoda_odb12.2'):
+        assert (db / name).is_dir() and (db / (name + '.done')).is_file(), 'Missing cache: ' + name
+
+
 def configure_runtime(runtime, braker_image):
     """Reset all process-local runtime configuration for each serialized sample."""
     global RUNTIME, ENV, APPT
@@ -186,7 +218,7 @@ def configure_runtime(runtime, braker_image):
 
 
 def status(trial, stage):
-    write_json(ROOT.parent / 'logs/current.json', dict(trial=trial, stage=stage, updated=now()))
+    write_json(ROOT / trial / 'current.json', dict(trial=trial, stage=stage, updated=now()))
     print(now(), trial, stage, flush=True)
 
 
@@ -235,8 +267,8 @@ def call(command, log, env=None, cwd=None):
             raise subprocess.CalledProcessError(code, command)
 
 
-def snakemake_runtime_arguments():
-    return ['--resources', 'mem_mb=' + str(RUNTIME['memory_mb']), '--use-apptainer',
+def snakemake_runtime_arguments(memory=None):
+    return ['--resources', 'mem_mb=' + str(memory or RUNTIME['memory_mb']), '--use-apptainer',
             '--apptainer-prefix', RUNTIME['container_cache'],
             '--apptainer-args', RUNTIME['apptainer_args'], '--latency-wait', '120', '--restart-times', '0']
 
@@ -258,7 +290,7 @@ def verify_case(case, label, intron, stasto, single):
     verify_manifest(case / 'results')
 
 
-def one(label, intron, stasto, single):
+def filter_profile(label, intron, stasto, single, cpus, memory):
     assert label in 'ABCDEFGH' and len(label) == 1
     case = ROOT / label
     if (case / 'complete.json').exists():
@@ -275,6 +307,10 @@ def one(label, intron, stasto, single):
     dest = work / 'output' / SAMPLE
     dest.mkdir(parents=True)
     write_json(work / '.filter-trial-owned', trial_owner(work, label))
+    local = work / 'tmp'
+    local.mkdir()
+    env = dict(ENV, TMPDIR=str(local), TMP=str(local), TEMP=str(local),
+               APPTAINER_TMPDIR=str(local), XDG_CACHE_HOME=str(local / 'cache'))
     status(label, 'stage_identical_upstream_inputs')
     checks = {}
     for relative in INPUTS:
@@ -285,6 +321,8 @@ def one(label, intron, stasto, single):
     cfg = configparser.ConfigParser()
     cfg.read(str(CONFIG_DIR / 'config.ini'))
     assert cfg.getint('PARAMS', 'run_best_by_compleasm') == 0
+    cfg['SLURM_ARGS']['cpus_per_task'] = str(len(cpus))
+    cfg['SLURM_ARGS']['mem_of_node'] = str(min(memory, cfg.getint('SLURM_ARGS', 'mem_of_node')))
     cfg['paths']['augustus_config_path'] = str(work / 'augustus_config')
     with (case / 'braker.config.ini').open('w') as stream:
         cfg.write(stream)
@@ -292,7 +330,7 @@ def one(label, intron, stasto, single):
     tsebra_cfg.write_text('P 1\nE 20\nC 1\nM 1\nintron_support ' + intron +
                           '\nstasto_support ' + stasto + '\ne_1 0.1\ne_2 0.5\ne_3 0.05\ne_4 0.2\n')
     write_json(case / 'parameters.json', dict(label=label, intron_support=float(intron),
-               stasto_support=float(stasto), filter_single_exon_genes=single, threads=THREADS,
+               stasto_support=float(stasto), filter_single_exon_genes=single, threads=len(cpus), cpus=cpus, memory_mb=memory,
                run_best_by_compleasm=False, workflow_source=str(WORKFLOW), work=str(work),
                postprocessing_rules=ALLOWED))
     status(label, 'TSEBRA')
@@ -315,21 +353,33 @@ def one(label, intron, stasto, single):
                       '--cfg', str(tsebra_cfg), '--out', str(unrenamed)]
     if single:
         command += ['--filter_single_exon_genes']
-    call(command, logs / 'tsebra.log', cwd=str(work))
+    call(command, logs / 'tsebra.log', env=env, cwd=str(work))
     call(APPT + ['/opt/TSEBRA/bin/rename_gtf.py', '--gtf', str(unrenamed),
-                 '--out', str(dest / 'braker.tsebra.raw.gtf')], logs / 'rename.log', cwd=str(work))
+                 '--out', str(dest / 'braker.tsebra.raw.gtf')], logs / 'rename.log', env=env, cwd=str(work))
     assert (dest / 'braker.tsebra.raw.gtf').stat().st_size > 0
     status(label, 'postprocessing_preflight')
-    env = ENV.copy()
     env['BRAKER4_CONFIG'] = str(case / 'braker.config.ini')
     targets = [('output/' + SAMPLE + '/') + name for name in ('braker.aa', 'braker.gff3', 'gene_support.tsv')]
     command = [RUNTIME['snakemake']] + targets + ['--snakefile', str(WORKFLOW), '--directory', str(work),
-               '--cores', str(THREADS)] + snakemake_runtime_arguments() + [
+               '--cores', str(len(cpus))] + snakemake_runtime_arguments(memory) + [
                '--rerun-triggers', 'mtime', '--printshellcmds', '--allowed-rules'] + ALLOWED
     call(command + ['--dry-run'], logs / 'postprocessing.dryrun.log', env)
     status(label, 'original_BRAKER_postprocessing')
     call(command, logs / 'postprocessing.log', env)
-    assert (dest / 'braker.aa').stat().st_size > 0
+    for name in ('braker.aa','braker.gff3','braker.gtf','braker.codingseq','gene_support.tsv'):
+        assert no_symlinks(dest / name).stat().st_size > 0, (label,name)
+    status(label, 'filtered')
+
+
+def assess_and_publish(label):
+    """Single caller after all filter workers have exited."""
+    case, work = ROOT / label, TMP / label
+    logs, dest = case / 'logs', work / 'output' / SAMPLE
+    checks = read_json(case / 'upstream_sha256.json')
+    assert read_json(case / 'current.json')['stage'] == 'filtered'
+    assert checks.keys() == set(INPUTS)
+    assert all(sha(BASE / rel) == value for rel, value in checks.items())
+
     for lineage in ('arachnida', 'arthropoda'):
         status(label, 'compleasm_' + lineage)
         out = work / ('compleasm_' + lineage)

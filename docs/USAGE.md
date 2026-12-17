@@ -50,6 +50,7 @@ both managed roots. Tool/database/cache paths must also be outside scratch.
 | `work_root` | Local temporary root; owned successful work is removed. |
 | `threads` | CPU-affinity and scheduling limit, 1–56. |
 | `memory_mb`, `rule_memory_mb` | Aggregate scheduling budget and native per-rule configured request. Not an OS RAM limit. |
+| `filter_workers` | Maximum parallel A–H filters, 1–8, default 8. |
 | `fastp_threads` | Per-run QC threads, default min(8, threads). |
 | `cleanup_work` | Remove completed sample scratch after verification; default true. Individual successful filter scratch is also removed by the core. |
 | `max_consecutive_failures` | Default 3; successful samples reset the streak, verified skips do not. |
@@ -100,3 +101,21 @@ finished with sample failures, `2` configuration/preflight/ownership error,
 `3` consecutive-failure limit reached, `128+signal` interruption. Always inspect
 `state/batch.json` and the per-sample driver/native logs. Do not delete lock
 files to bypass a live process: file existence alone does not mean a lock is held.
+
+## Scheduling in 1.1
+
+BRAKER produces the baseline once. The scheduler divides the allowed CPUs and
+memory budget between up to eight A–H profiles. It limits concurrency by
+the CPU count and the 16,000 MB request for GFF conversion. Set
+`filter_workers` lower on machines with slow disks or limited RAM.
+Each slot has separate CPU affinity, scratch space, configuration and logs.
+Reserve scratch space for all eight sets of intermediate files, including
+a copy of the assembled genome for each. Reducing worker count reduces
+simultaneous work, but all candidates must exist before evaluation.
+
+A failed filter blocks assessment and publication. Check
+`02_filtering/<label>/current.json` and its logs. After all filters pass,
+the pipeline evaluates the native baseline and A through H in order,
+arachnida first and arthropoda second. Only one protein assessment runs
+at a time. See `03_reports/filtering_report.md` for selection and
+`04_final/selected` for verified outputs.

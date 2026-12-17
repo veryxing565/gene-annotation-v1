@@ -14,17 +14,17 @@
       "path": "pipeline/filter_engine.py",
       "original_sha256": "36a4d50a16099d1493f0db705be504652bce8eaa08c6943fcb328740371745a2",
       "original_bytes": 8737,
-      "packaged_sha256": "a62fb22ed20bcfd4b701fabae638505a596b5db870c188722b21bc3e1922a63d",
-      "packaged_bytes": 18121,
-      "adaptation": "portable orchestrator/runtime and English reports"
+      "packaged_sha256": "39aa0cc89f0200daabadbdb6d7c47ac72ab49c573757992d1180f868cdb91d6b",
+      "packaged_bytes": 20647,
+      "adaptation": "portable orchestrator/runtime and English reports | Local 1.1 revision documented in docs/UPSTREAM_PATCHES.md"
     },
     {
       "path": "pipeline/pipeline.py",
       "original_sha256": "46c0e8c8208ba144c244fd3ef9a8df5c36760c9d18f3d3046643884c2ed72f62",
       "original_bytes": 21117,
-      "packaged_sha256": "95be099aa148acfb1e911c34682d7d13a402ab0b60c5d49112226ecf096cb2fd",
-      "packaged_bytes": 30430,
-      "adaptation": "portable orchestrator/runtime and English reports"
+      "packaged_sha256": "c350cbbaf760f1153a35b92ee24efa96fd50d015ca24ea4a92fefd2b2b454884",
+      "packaged_bytes": 34351,
+      "adaptation": "portable orchestrator/runtime and English reports | Local 1.1 revision documented in docs/UPSTREAM_PATCHES.md"
     },
     {
       "path": "workflow/LICENSE",
@@ -318,9 +318,9 @@
       "path": "workflow/rules/postprocessing/collect_results.smk",
       "original_sha256": "de7f2545531a0d69295ec79fe7cc5c9a6f1671e3e43391bf8f5fa814dcee8421",
       "original_bytes": 15291,
-      "packaged_sha256": "fb6625a3cb9a97bc6aeb2e9461bdf62a4b2b6a09916963c733f664660dfc62c3",
-      "packaged_bytes": 15292,
-      "adaptation": "LF text normalization / trailing newline only"
+      "packaged_sha256": "40a2e933e77a1e933889e9d967a75520736aa1604fcbda9d7a15ac105984fa1c",
+      "packaged_bytes": 14609,
+      "adaptation": "LF text normalization / trailing newline only | Local 1.1 revision documented in docs/UPSTREAM_PATCHES.md"
     },
     {
       "path": "workflow/rules/postprocessing/convert_to_gff3.smk",
@@ -374,9 +374,9 @@
       "path": "workflow/rules/postprocessing/postprocess_augustus.smk",
       "original_sha256": "a26261232ffb210fb4a5756c2fab37257860839433ec17201f4098935bc6def4",
       "original_bytes": 20419,
-      "packaged_sha256": "6b58ae5ed2bc76186b030a635befc362af51ddd63779781b85761ed2aeb9cfaf",
-      "packaged_bytes": 20425,
-      "adaptation": "relative helper path corrected; LF text normalization"
+      "packaged_sha256": "b8f457e928e33146bb6977c0c3fb818a235e0a3a00172d2e9b1cde4faf198f95",
+      "packaged_bytes": 15442,
+      "adaptation": "relative helper path corrected; LF text normalization | Local 1.1 revision documented in docs/UPSTREAM_PATCHES.md"
     },
     {
       "path": "workflow/rules/postprocessing/redundancy_removal.smk",
@@ -510,9 +510,9 @@
       "path": "workflow/rules/quality_control/run_compleasm.smk",
       "original_sha256": "10bee3d11eae6d74036cd1bfd6b9ba0364387a82acb837c7b25d004178379221",
       "original_bytes": 5918,
-      "packaged_sha256": "2edae16f68fe471a87ede8662b94f74274272f84bf7b12dbfbcc6099e7fa8bce",
-      "packaged_bytes": 5919,
-      "adaptation": "LF text normalization / trailing newline only"
+      "packaged_sha256": "246eb2a94fc88bbeab2d04b5f1d2ec864e7844327623ac02be99d6a1b35814d9",
+      "packaged_bytes": 3693,
+      "adaptation": "LF text normalization / trailing newline only | Local 1.1 revision documented in docs/UPSTREAM_PATCHES.md"
     },
     {
       "path": "workflow/rules/quality_control/run_gffcompare.smk",
@@ -558,9 +558,9 @@
       "path": "workflow/scripts/compleasm_to_hints.py",
       "original_sha256": "145176f2b444b6985917f6216c030a0ee1b8dc854fd08b52fe95bfbaeecfb380",
       "original_bytes": 9589,
-      "packaged_sha256": "1545ef880bad0e4da5325630fcaeb33ec3ab12c30219ffee2a2c887acaa0304a",
-      "packaged_bytes": 9590,
-      "adaptation": "LF text normalization / trailing newline only"
+      "packaged_sha256": "e34e9e67fe50ea7625660177c61e272419e7272ec8fb7b2954f5b0b221269877",
+      "packaged_bytes": 9509,
+      "adaptation": "LF text normalization / trailing newline only | Local 1.1 revision documented in docs/UPSTREAM_PATCHES.md"
     },
     {
       "path": "workflow/scripts/completeness_plot.py",
@@ -650,5 +650,7 @@
       "packaged_bytes": 31539,
       "adaptation": "LF text normalization / trailing newline only"
     }
-  ]
+  ],
+  "local_revision": "1.1",
+  "wrapper_base_commit": "f0d332378bcc67c98341c35201220e41d6b9beac"
 }

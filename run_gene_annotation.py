@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serial arachnid protein-coding annotation: fastp, BRAKER4, nine filters, compleasm."""
+"""Batch arachnid protein-coding annotation: fastp, BRAKER4, nine filters, compleasm."""
 from __future__ import annotations
 import argparse
 import configparser
@@ -41,6 +41,8 @@ def configuration(path):
     output, work = Path(cfg['output_root']), Path(cfg['work_root'])
     guards.require(output != work and output not in work.parents and work not in output.parents, 'Output/work roots must be disjoint')
     guards.require(work != BASE.resolve() and output != BASE.resolve() and work not in BASE.resolve().parents and output not in BASE.resolve().parents and BASE.resolve() not in work.parents and BASE.resolve() not in output.parents, 'Keep work/output separate from the installed source')
+    cfg.setdefault('filter_workers', 8)
+    guards.require(type(cfg['filter_workers']) is int and 1 <= cfg['filter_workers'] <= 8, 'filter_workers must be 1..8')
     cfg.setdefault('threads', 56); cfg.setdefault('memory_mb', 240000)
     cfg.setdefault('rule_memory_mb', min(120000, cfg['memory_mb']))
     cfg.setdefault('fastp_threads', min(8, cfg['threads']))
@@ -106,6 +108,7 @@ def check(cfg, samples, versions=True):
         for name in ['lengths_cutoff', 'scores_cutoff', 'refseq_db.faa.gz']:
             guards.require((db / name).is_file(), 'Missing compleasm cache: ' + str(db / name))
         guards.require((db / 'hmms').is_dir() and any((db / 'hmms').iterdir()), 'Missing HMM cache')
+    core().engine.check_local_cache(cfg["databases"]["compleasm"])
     found = {}
     if versions:
         for key, expected in [('snakemake', '8.18.2'), ('compleasm', '0.2.9'), ('apptainer', None), ('fastp', '0.23.3')]:
@@ -185,7 +188,7 @@ def sample_config(cfg, sample, output, temporary, cleaned):
                    apptainer_cache=cfg['apptainer_cache'], apptainer_tmpdir=str(temporary / 'container_tmp'),
                    java_home=cfg['java_home'], memory_mb=cfg['memory_mb'], bind_paths=sorted(map(str, bind)))
     return dict(sample=sample['sample_id'], mode=sample['mode'], output_root=str(output), temporary_root=str(temporary),
-                threads=cfg['threads'], braker_template=str(ini), samples_csv=str(csv_path),
+                threads=cfg['threads'], filter_workers=cfg.get('filter_workers',8), braker_template=str(ini), samples_csv=str(csv_path),
                 workflow=str(BASE / 'workflow/Snakefile'), genome_compleasm_summary=sample['genome_compleasm_summary'], runtime=runtime)
 
 

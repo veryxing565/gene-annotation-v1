@@ -28,3 +28,7 @@ Before using a new environment at scale, run a small real biological dataset
 with your licensed backend images and cached databases. Record image/dataset
 checksums and inspect evidence support. No release should claim biological
 equivalence merely because mocked integration and dry-runs passed.
+
+The 1.1 tests use a barrier and child affinity probes to check parallel
+filtering, ordered serial assessments and failure isolation. Additional
+tests cover the AUGUSTUS alias and four-category protein summaries.

@@ -1,4 +1,4 @@
-# gene-annotation-v1
+# gene-annotation-v1.1
 
 [![Tests](https://github.com/veryxing565/gene-annotation-v1/actions/workflows/tests.yml/badge.svg)](https://github.com/veryxing565/gene-annotation-v1/actions/workflows/tests.yml)
 
@@ -8,11 +8,12 @@ nine TSEBRA selection profiles, independent protein-mode compleasm assessments,
 and a reproducible final-profile recommendation. EP (proteins only) and ETP
 (RNA-seq plus proteins) are supported.
 
-This is an orchestration package, **not a new predictor or an official BRAKER
-release**. Version `1.0.0rc1` is a portable release candidate derived from an
-in-use annotation workflow. The public wrapper has software tests and DAG
-checks; it has not been benchmarked as a new biological method. See
-[validation scope](docs/VALIDATION.md).
+Version 1.1 builds on the BRAKER4 source snapshot listed in
+[provenance](provenance/source_snapshot.json). It changes the scheduling
+and validation of the annotation workflow. Use new output and work roots.
+See [validation scope](docs/VALIDATION.md).
+
+See the [1.1 changelog](CHANGELOG.md) for upgrade instructions and checks for earlier runs.
 
 ## What it does
 
@@ -21,9 +22,9 @@ checks; it has not been benchmarked as a new biological method. See
 2. In ETP, clean each paired RNA run with fastp; in EP, do not fabricate RNA evidence.
 3. Run the bundled BRAKER4 workflow with the established settings: native
    compleasm hints enabled, **BUSCO-directed post-merge recovery disabled**.
-4. Reuse the same upstream predictions and hints for baseline plus eight
-   alternative TSEBRA profiles; apply the same native postprocessing.
-5. Assess every profile's proteins with compleasm 0.2.9, using
+4. Keep the native baseline and run A–H in parallel on identical predictions
+   and hints. All profiles must finish filtering and validation first.
+5. Assess proteins in order from baseline to H with local compleasm 0.2.9, using
    `arachnida_odb12.2` (primary) and `arthropoda_odb12.2` (auxiliary).
 6. Write English Markdown, TSV and JSON reports, select a profile, verify
    exported results, then remove only owned temporary data on success.
@@ -31,7 +32,10 @@ checks; it has not been benchmarked as a new biological method. See
 The wrapper runs genomes **serially**, caps CPU affinity at the configured
 1–56 CPUs, skips only verified completed results, and stops after three
 consecutive sample failures by default. Failed temporary data are preserved.
-There are no automatic research-data or database downloads.
+The recommended setup uses preinstalled local databases. The default
+56 CPUs and 240,000 MB allow eight workers with seven CPUs and 30,000 MB
+per worker. The assessment phase can use the full allocation for one
+lineage of one profile at a time. See [scheduling](docs/USAGE.md).
 
 ## Install dependencies
 
@@ -50,8 +54,7 @@ python run_gene_annotation.py --version
 
 The underlying tested tool image is `teambraker/braker3:v3.1.1`. That tag is
 **not** a BRAKER4 version: the bundled BRAKER4 frontend identifies itself as
-`0.5.0-beta`. Native container compleasm is 0.2.8; the separate panel evaluator
-is 0.2.9. Read [dependency setup and versions](docs/DEPENDENCIES.md) before use.
+`0.5.0-beta`. The host compleasm 0.2.9 executable supplies both genome hints and panel assessments. Read [dependency setup and versions](docs/DEPENDENCIES.md) before use.
 Containers, databases, GeneMark software/keys, and research inputs are not
 distributed here. Their licenses remain separate.
 
@@ -117,6 +120,14 @@ evidence conditions, and all isoforms can inflate duplicated-marker counts.
 See the [nine profiles and method boundaries](docs/UPSTREAM_PATCHES.md),
 [citations](docs/CITATIONS.md), [source provenance](provenance/source_snapshot.json)
 and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Source archives
+
+For the packaged ZIP, run `unzip gene-annotation-v1.1.zip`, then
+`cd gene-annotation-v1.1` and `sha256sum -c MANIFEST.sha256`.
+The [Tests workflow](https://github.com/veryxing565/gene-annotation-v1/actions/workflows/tests.yml)
+builds the ZIP, tarball, file inventory and checksums after the test suite passes.
+GitHub's automatic source snapshots omit the generated checksum manifest.
 
 ## Development and source archives
 

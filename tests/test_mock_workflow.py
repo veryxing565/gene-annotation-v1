@@ -54,6 +54,10 @@ class MockWorkflowTests(unittest.TestCase):
         self.exe = self.file('bin/tool', '#!/bin/sh\nexit 0\n'); self.exe.chmod(0o755)
         self.images = {k:str(self.file('images/'+k+'.sif')) for k in ['braker3_image','agat_image','busco_image']}
         db = self.root/'db'
+        self.file('db/file_versions.tsv')
+        for name in ('placement_files','eukaryota_odb12.2','arachnida_odb12.2','arthropoda_odb12.2'):
+            self.file('db/'+name+'.done')
+            (db/name).mkdir()
         for lin in ['arachnida','arthropoda']:
             for name in ['lengths_cutoff','scores_cutoff','refseq_db.faa.gz','hmms/test.hmm']:
                 self.file('db/'+lin+'_odb12.2/'+name)
@@ -134,6 +138,65 @@ class MockWorkflowTests(unittest.TestCase):
         selected=[self.sample('s'+str(i)) for i in range(5)]
         with patch.object(driver,'run_sample',side_effect=[RuntimeError('fail'),'skipped',RuntimeError('fail'),RuntimeError('fail'),'completed']) as mocked, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(driver.run(self.cfg,selected,{}),3); self.assertEqual(mocked.call_count,4)
+
+
+    def test_barrier_affinity_and_serial_lineages(self):
+        from threading import Barrier, Lock
+        import subprocess
+        import time
+        count = min(8, len(self.affinity))
+        if count < 2:
+            self.skipTest('requires two CPUs')
+        self.cfg.update(threads=min(56, len(self.affinity)), filter_workers=count,
+                        memory_mb=240000, rule_memory_mb=120000)
+        sample=self.sample('parallel', 'etp')
+        gate = Barrier(count, timeout=20)
+        seen, ready, assessments = {}, set(), []
+        lock = Lock()
+        original = self.external
+        def instrument(cmd, log, env=None, cwd=None):
+            args=list(map(str,cmd))
+            if 'tsebra.py' in args:
+                label=Path(cwd).name
+                cpus=set(map(int,subprocess.check_output([sys.executable,'-c',
+                    'import os;print(*os.sched_getaffinity(0))'],text=True).split()))
+                with lock:
+                    seen[label]=cpus
+                    first=len(seen)<=count
+                if first: gate.wait()
+            if 'protein' in args:
+                self.assertEqual(ready, set('ABCDEFGH'))
+                self.assertEqual(len(os.sched_getaffinity(0)),self.cfg['threads'])
+                self.assertEqual(int(args[args.index('-t')+1]),self.cfg['threads'])
+                path=Path(args[args.index('-o')+1])
+                label='baseline' if path.parent.name=='results' else path.parent.name
+                assessments.append((label,args[args.index('-l')+1]))
+            original(cmd, log, env, cwd)
+            if '--allowed-rules' in args and '--dry-run' not in args:
+                label=Path(args[args.index('--directory')+1]).name
+                self.assertEqual(int(args[args.index('--cores')+1]),len(seen[label]))
+                self.assertIn('mem_mb='+str(240000//count),args)
+                self.assertNotIn(label,ready)
+                time.sleep(.01)
+                with lock: ready.add(label)
+        self.external=instrument
+        self.assertEqual(self.execute([sample]),0)
+        slots=list(seen.values())[:count]
+        self.assertEqual(len(set.union(*slots)),self.cfg['threads'])
+        self.assertEqual(sum(map(len,slots)),self.cfg['threads'])
+        self.assertEqual(assessments,[(label,lin) for label,*_ in core.PANEL for lin in ('arachnida','arthropoda')])
+
+    def test_failed_worker_prevents_any_assessment(self):
+        self.cfg.update(threads=min(8,len(self.affinity)),memory_mb=240000)
+        original=self.external
+        def fail(cmd,log,env=None,cwd=None):
+            if cwd and Path(cwd).name=='C':
+                raise RuntimeError('trial C synthetic failure')
+            original(cmd,log,env,cwd)
+        self.external=fail
+        self.assertEqual(self.execute([self.sample('fail')]),1)
+        self.assertFalse(any('protein' in cmd for cmd in self.calls))
+        self.assertFalse((Path(self.cfg['output_root'])/'results/fail/pipeline.complete.json').exists())
 
 
 if __name__=='__main__': unittest.main()

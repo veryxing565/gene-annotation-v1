@@ -4,8 +4,8 @@ title: "gene-annotation-v1: arachnid EP/ETP annotation and threshold-panel orche
 type: software
 authors:
   - name: "veryxing565"
-version: 1.0.0rc1
-date-released: 2026-10-31
+version: "1.1"
+date-released: 2026-12-17
 url: "https://github.com/veryxing565/gene-annotation-v1"
 repository-code: "https://github.com/veryxing565/gene-annotation-v1"
 license: MIT

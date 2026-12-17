@@ -119,116 +119,7 @@ rule extract_final_sequences:
         """
 
 
-rule assess_completeness:
-    """
-    Assess gene set completeness using compleasm (BUSCO assessment).
-
-    This rule runs compleasm in protein mode on the final predicted proteins
-    to evaluate the completeness and quality of the gene predictions using
-    single-copy ortholog benchmarks.
-
-    Resources:
-        - Uses all available CPUs for faster BUSCO searches
-        - Submitted to SLURM cluster
-
-    Input:
-        braker_aa: Final protein sequences
-
-    Output:
-        compleasm_summary: Compleasm summary file with BUSCO statistics
-        compleasm_log: Log file from compleasm run
-    """
-    input:
-        braker_aa = "output/{sample}/braker.aa"
-    output:
-        compleasm_summary = "output/{sample}/compleasm_proteins/summary.txt",
-        compleasm_log = "output/{sample}/compleasm_proteins.log"
-    benchmark:
-        "benchmarks/{sample}/assess_completeness/assess_completeness.txt"
-    params:
-        busco_lineage = lambda w: get_busco_lineage(w),
-        compleasm_outdir = lambda w: f"output/{w.sample}/compleasm_proteins",
-        library_path = config['compleasm_download_path']
-    threads: int(config['slurm_args']['cpus_per_task'])
-    resources:
-        mem_mb=int(config['slurm_args']['mem_of_node']),
-        runtime=int(config['slurm_args']['max_runtime'])
-    container:
-        BRAKER3_CONTAINER
-    shell:
-        r"""
-        export PATH=/opt/conda/bin:$PATH
-        export PYTHONNOUSERSITE=1
-        set -euo pipefail
-
-        echo "[INFO] ===== ASSESSING GENE SET COMPLETENESS WITH COMPLEASM =====" | tee {output.compleasm_log}
-        echo "[INFO] BUSCO lineage: {params.busco_lineage}" | tee -a {output.compleasm_log}
-        echo "[INFO] Threads: {threads}" | tee -a {output.compleasm_log}
-        echo "[INFO] Input proteins: {input.braker_aa}" | tee -a {output.compleasm_log}
-
-        # Count proteins
-        PROTEIN_COUNT=$(grep -c "^>" {input.braker_aa} || echo 0)
-        echo "[INFO] Total proteins: $PROTEIN_COUNT" | tee -a {output.compleasm_log}
-
-        if [ $PROTEIN_COUNT -eq 0 ]; then
-            echo "[WARNING] No proteins found - skipping compleasm" | tee -a {output.compleasm_log}
-            mkdir -p {params.compleasm_outdir}
-            echo "No proteins available for assessment" > {output.compleasm_summary}
-            exit 0
-        fi
-
-        # Remove output directory if it exists (compleasm requires clean directory)
-        if [ -d "{params.compleasm_outdir}" ]; then
-            rm -rf {params.compleasm_outdir}
-        fi
-
-        mkdir -p {params.compleasm_outdir}
-        mkdir -p {params.library_path}
-
-        COMPLEASM_LINEAGE="{params.busco_lineage}"
-        COMPLEASM_NAME="${{COMPLEASM_LINEAGE%%_*}}"
-        COMPLEASM_ODB="${{COMPLEASM_LINEAGE#*_}}"
-        if [ "$COMPLEASM_ODB" = "$COMPLEASM_LINEAGE" ]; then COMPLEASM_ODB="odb12"; fi
-        echo "[INFO] Running compleasm in protein mode..." | tee -a {output.compleasm_log}
-        echo "[INFO] Library path: {params.library_path}" | tee -a {output.compleasm_log}
-        echo "[INFO] Lineage: $COMPLEASM_NAME --odb $COMPLEASM_ODB" | tee -a {output.compleasm_log}
-
-        compleasm.py protein \
-            -p {input.braker_aa} \
-            -l $COMPLEASM_NAME \
-            --odb $COMPLEASM_ODB \
-            -t {threads} \
-            -o {params.compleasm_outdir} \
-            -L {params.library_path} \
-            2>&1 | tee -a {output.compleasm_log} || true
-
-        # Check if summary was created (compleasm may put it in a lineage subdirectory)
-        if [ ! -f {output.compleasm_summary} ]; then
-            FOUND_SUMMARY=$(find {params.compleasm_outdir} -name "summary.txt" 2>/dev/null | head -1)
-            if [ -n "$FOUND_SUMMARY" ] && [ -f "$FOUND_SUMMARY" ]; then
-                cp "$FOUND_SUMMARY" {output.compleasm_summary}
-                echo "[INFO] Copied summary from $FOUND_SUMMARY" | tee -a {output.compleasm_log}
-            else
-                echo "[WARNING] Compleasm did not produce summary file" | tee -a {output.compleasm_log}
-                mkdir -p {params.compleasm_outdir}
-                echo "Compleasm assessment failed" > {output.compleasm_summary}
-            fi
-        else
-            echo "[INFO] Compleasm assessment completed" | tee -a {output.compleasm_log}
-            echo "[INFO] Summary:" | tee -a {output.compleasm_log}
-            cat {output.compleasm_summary} | tee -a {output.compleasm_log}
-        fi
-
-        echo "[INFO] =======================================" | tee -a {output.compleasm_log}
-
-        # Remove compleasm protein internal files; keep only summary.txt.
-        find {params.compleasm_outdir} -mindepth 1 -type f ! -name 'summary.txt' \
-            -delete 2>/dev/null || true
-        find {params.compleasm_outdir} -mindepth 1 -type d -empty \
-            -delete 2>/dev/null || true
-        """
-
-
+# Protein assessments run after the full filtering panel in pipeline.py.
 rule generate_statistics:
     """
     Generate comprehensive statistics about the final gene predictions.
@@ -262,7 +153,6 @@ rule generate_statistics:
         gb_train = "output/{sample}/train.gb.train",
         gb_train_train = "output/{sample}/train.gb.train.train",
         compleasm_genome_summary = "output/{sample}/compleasm_genome_out/summary.txt",
-        compleasm_proteins_summary = "output/{sample}/compleasm_proteins/summary.txt",
         hintsfile = "output/{sample}/hintsfile.gff"
     output:
         statistics = "output/{sample}/braker_stats.txt"
@@ -450,10 +340,7 @@ EOF
         cat "{input.compleasm_genome_summary}" >> {output.statistics}
         echo "" >> {output.statistics}
 
-        # Protein-level compleasm results
-        echo "Protein-level assessment (compleasm on predicted proteins):" >> {output.statistics}
-        cat "{input.compleasm_proteins_summary}" >> {output.statistics}
-        echo "" >> {output.statistics}
+        echo "Protein completeness is reported after filtering in 03_reports." >> {output.statistics}
 
         echo "OUTPUT FILES:" >> {output.statistics}
         echo "-------------" >> {output.statistics}

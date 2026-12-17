@@ -26,7 +26,7 @@ Reports include gene/protein counts, mean/median gene span (introns included),
 mean protein length, single-exon and intron-support metrics, primary and
 auxiliary completeness, settings and target status. Protein completeness is
 calculated on **all isoforms**, not a longest-isoform subset. This affects D.
-Filtering reports are text only; the unchanged native backend may generate its
+Filtering reports are text only; the native backend may generate its
 own graphical/HTML files while predicting, which are not the panel's reports.
 
 ## Safe success-only cleanup

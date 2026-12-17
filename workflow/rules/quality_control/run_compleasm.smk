@@ -33,87 +33,38 @@ rule run_compleasm:
         busco_lineage=lambda w: get_busco_lineage(w),
         compleasm_outdir=lambda w: f"output/{w.sample}/compleasm_genome_out",
         library_path=config['compleasm_download_path'],
+        executable=config_parser.get('paths', 'compleasm_executable', fallback='compleasm'),
         script=os.path.join(script_dir, "compleasm_to_hints.py")
     threads: int(config['slurm_args']['cpus_per_task'])
     resources:
         mem_mb=int(config['slurm_args']['mem_of_node']),
         runtime=int(config['slurm_args']['max_runtime'])
-    container:
-        BRAKER3_CONTAINER
+    # Host executable and local library are identical to the panel evaluator.
     shell:
         r"""
         set -euo pipefail
-        export PATH=/opt/conda/bin:$PATH
-
-        echo "[INFO] Running compleasm_to_hints.py" > {log}
-        echo "[INFO] Genome: {input.genome}" >> {log}
-        echo "[INFO] Lineage: {params.busco_lineage}" >> {log}
-        echo "[INFO] Library path: {params.library_path}" >> {log}
-        echo "[INFO] Threads: {threads}" >> {log}
-
-        # Ensure shared download directory exists
-        mkdir -p {params.library_path}
-
-        # Log whether a pre-downloaded lineage is already in place.
-        # compleasm uses a flat layout at {{library_path}}/{{lineage}}/.
-        # If present, compleasm will reuse it instead of contacting busco-data.ezlab.org.
-        COMPLEASM_LINEAGE="{params.busco_lineage}"
-        if [ -d "{params.library_path}/$COMPLEASM_LINEAGE" ]; then
-            echo "[INFO] Found pre-downloaded compleasm lineage at {params.library_path}/$COMPLEASM_LINEAGE" >> {log}
-        else
-            echo "[INFO] No pre-downloaded lineage at {params.library_path}/$COMPLEASM_LINEAGE; compleasm will attempt to download it" >> {log}
-        fi
-
-        # Prevent host's ~/.local Python packages from shadowing container packages
-        export PATH=/opt/conda/bin:$PATH
         export PYTHONNOUSERSITE=1
-
-        # Run our compleasm_to_hints.py with --library_path for pre-downloaded data
-        python3 {params.script} \
-            -g {input.genome} \
-            -d {params.busco_lineage} \
-            -t {threads} \
-            -o {output.compleasm_hints} \
-            -s {params.compleasm_outdir} \
-            -L {params.library_path} \
-            > {output.compleasm_log} 2>&1 || true
-
-        # Ensure summary exists
-        # compleasm creates summary.txt inside scratch_dir or a subdirectory
-        mkdir -p $(dirname {output.compleasm_summary})
-        if [ ! -f {output.compleasm_summary} ]; then
-            # Search for summary.txt in the scratch dir tree
-            FOUND_SUMMARY=$(find {params.compleasm_outdir} -name "summary.txt" 2>/dev/null | head -1)
-            if [ -n "$FOUND_SUMMARY" ] && [ -f "$FOUND_SUMMARY" ]; then
-                cp "$FOUND_SUMMARY" {output.compleasm_summary}
-            # Fall back to extracting from script stdout (captured in compleasm_log)
-            elif grep -q "The following BUSCOs" {output.compleasm_log} 2>/dev/null; then
-                grep -A20 "The following BUSCOs" {output.compleasm_log} | tail -n +2 > {output.compleasm_summary}
-            elif grep -q "^S:" {output.compleasm_log} 2>/dev/null; then
-                grep "^[SDFMN]:" {output.compleasm_log} > {output.compleasm_summary}
-            else
-                echo "Compleasm did not produce a summary. Check {log} for details." > {output.compleasm_summary}
-            fi
-        fi
-
-        # Ensure hints file exists (may be empty if no BUSCOs found)
-        touch {output.compleasm_hints}
-
-        n_hints=$(wc -l < {output.compleasm_hints})
-        echo "[INFO] Generated $n_hints BUSCO-based hints" >> {log}
-        if [ "$n_hints" -eq 0 ]; then
-            echo "[WARNING] 0 BUSCO hints produced. Check {output.compleasm_log} for the actual compleasm error output." >> {log}
-        fi
-
-        # Record software versions
+        test -d {params.library_path:q}/{params.busco_lineage:q}
+        test -f {params.library_path:q}/{params.busco_lineage:q}.done
+        echo "[INFO] Host Compleasm: {params.executable}" > {log}
+        echo "[INFO] Local library: {params.library_path}" >> {log}
+        python3 {params.script:q} -p {params.executable:q} -g {input.genome:q} \
+            -d {params.busco_lineage:q} -t {threads} -o {output.compleasm_hints:q} \
+            -s {params.compleasm_outdir:q} -L {params.library_path:q} \
+            > {output.compleasm_log:q} 2>&1
+        test -s {output.compleasm_summary:q}
+        grep -Fq "lineage: {params.busco_lineage}" {output.compleasm_summary:q}
+        grep -Eq '^N:[[:space:]]*[1-9][0-9]*' {output.compleasm_summary:q}
+        grep -qw CDSpart {output.compleasm_hints:q} || {{
+            echo "[ERROR] No CDSpart hints. Check {output.compleasm_log}" >> {log}
+            exit 1
+        }}
+        wc -l {output.compleasm_hints:q} >> {log}
         VERSIONS_FILE=output/{wildcards.sample}/software_versions.tsv
-        COMPLEASM_VER=$(grep -oP '__version__ = "\K[^"]+' /opt/compleasm_kit/_version.py 2>/dev/null || true)
-        MINIPROT_VER=$(miniprot --version 2>&1 | head -1 || true)
+        COMPLEASM_VER=$({params.executable:q} --version 2>&1)
         ( flock 9
           printf "compleasm\t%s\n" "$COMPLEASM_VER" >> "$VERSIONS_FILE"
-          printf "miniprot\t%s\n" "$MINIPROT_VER" >> "$VERSIONS_FILE"
         ) 9>"$VERSIONS_FILE.lock"
-
         # Report
         REPORT_DIR=output/{wildcards.sample}
         source {script_dir}/report_citations.sh

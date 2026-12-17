@@ -2,6 +2,7 @@
   "output_root": "/path/to/project/gene_results",
   "work_root": "/path/to/local_scratch/gene_work",
   "threads": 56,
+  "filter_workers": 8,
   "memory_mb": 240000,
   "rule_memory_mb": 120000,
   "fastp_threads": 8,

@@ -46,7 +46,7 @@ def build(output):
     if output==ROOT or ROOT in output.parents: raise ValueError('Build outside the source tree')
     version=(ROOT/'VERSION').read_text().strip()
     if not version or any(c not in '0123456789.abcdefghijklmnopqrstuvwxyz-' for c in version): raise ValueError('Unsafe version')
-    stem='gene-annotation-v1-'+version
+    stem='gene-annotation-v'+version
     names=[stem+'.zip',stem+'.tar.gz',stem+'.files.json','SHA256SUMS']
     output.mkdir(parents=True,exist_ok=True)
     if any((output/n).exists() for n in names): raise FileExistsError('Use a new artifact directory')

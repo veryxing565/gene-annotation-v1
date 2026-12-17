@@ -33,13 +33,7 @@ def _get_collect_inputs(wildcards):
     if has_transcripts:
         inputs["utr_gtf"] = f"output/{sample}/braker_utr.gtf"
 
-    # Compleasm always runs in BRAKER4. The protein-mode summary comes from
-    # the best_by_compleasm rule's protein-mode invocation; the genome-mode
-    # summary comes from the run_compleasm rule. We list the genome summary
-    # as an unconditional input here so run_compleasm stays in the DAG even
-    # when use_compleasm_hints=0 (otherwise nothing else would reference its
-    # outputs and the rule would be dropped, breaking the report's QC section).
-    inputs["compleasm"] = f"output/{sample}/compleasm_proteins/summary.txt"
+    # Retain native genome hints. Protein QC belongs to the panel.
     inputs["compleasm_genome"] = f"output/{sample}/compleasm_genome_out/summary.txt"
 
     if config.get('run_omark', False):
@@ -163,11 +157,6 @@ rule collect_results:
                     fi
                 fi
             done
-        fi
-
-        # Compleasm (proteome)
-        if [ -f "$OUTDIR/compleasm_proteins/summary.txt" ]; then
-            cp "$OUTDIR/compleasm_proteins/summary.txt" "$RESULTS/quality_control/compleasm_summary.txt"
         fi
 
         # Compleasm (genome) — preserve directory structure so report can find it

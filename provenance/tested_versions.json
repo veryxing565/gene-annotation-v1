@@ -1,6 +1,6 @@
 {
   "recorded_from_deployment": "2026-10-30",
-  "wrapper_release": "1.0.0rc1",
+  "wrapper_release": "1.1",
   "host": {
     "python": "3.11.15",
     "snakemake": "8.18.2",
@@ -33,5 +33,6 @@
   },
   "primary_lineage": "arachnida_odb12.2",
   "auxiliary_lineage": "arthropoda_odb12.2",
-  "limitations": "Versions identify the recorded setup, not immutable image bytes or a solved environment. No image/dataset is distributed. Native and independent compleasm versions differ intentionally."
+  "limitations": "Versions identify the recorded setup, not immutable image bytes or a solved environment. No image/dataset is distributed. Native and independent compleasm versions differ intentionally.",
+  "note_v1_1": "The deployment date and versions describe the inherited baseline. See docs/VALIDATION.md for test scope."
 }

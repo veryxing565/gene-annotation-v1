@@ -78,3 +78,58 @@ class ManifestTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+class FormatAndArchiveTests(unittest.TestCase):
+    def test_cache_requires_metadata(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            (root/'file_versions.tsv').write_text('test')
+            for n in ['placement_files','eukaryota_odb12.2','arachnida_odb12.2','arthropoda_odb12.2']:
+                (root/n).mkdir()
+                (root/(n+'.done')).touch()
+            engine.check_local_cache(root)
+            (root/'arthropoda_odb12.2.done').unlink()
+            with self.assertRaises(AssertionError): engine.check_local_cache(root)
+
+    def test_materialize_profile(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve()
+            src,dst=root/'augustus_config',root/'archive'
+            profile=src/'profile'
+            profile.mkdir(parents=True)
+            (profile/'blosum62.qij').write_text('data')
+            alias=profile/'default.qij'
+            alias.symlink_to('blosum62.qij')
+            engine.archive_augustus(src,dst)
+            engine.write_manifest(dst)
+            self.assertEqual(engine.verify_manifest(dst),2)
+            self.assertTrue(alias.is_symlink())
+            self.assertFalse((dst/'profile/default.qij').is_symlink())
+            self.assertEqual((dst/'profile/default.qij').read_text(),'data')
+            with self.assertRaises(AssertionError):engine.copy_tree(src,root/'other')
+
+    def test_refuse_other_targets(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve()
+            src=root/'augustus_config'
+            profile=src/'profile'
+            profile.mkdir(parents=True)
+            (root/'external').write_text('data')
+            (profile/'default.qij').symlink_to('../../external')
+            with self.assertRaises(AssertionError):engine.archive_augustus(src,root/'archive')
+            self.assertFalse((root/'archive').exists())
+
+    def test_protein_summary_reconciled_with_distinct_markers(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve()
+            (root/'summary.txt').write_text('## lineage: arachnida_odb12.2\nS:25%, 1\nD:25%, 1\nF:25%, 1\nM:25%, 1\nN:4\n')
+            table=root/'full_table.tsv'
+            table.write_text('# Busco id\tStatus\tSequence\tScore\tLength\n1\tSingle\ta\n2\tDuplicated\tb\n2\tDuplicated\tc\n3\tFragmented\td\n4\tMissing\n')
+            values=core.assessment(root,'arachnida')
+            self.assertEqual((values['I'],values['C'],values['N']),(0,2,4))
+            table.write_text(table.read_text().replace('Fragmented','Missing'))
+            with self.assertRaises(AssertionError):core.assessment(root,'arachnida')
+
+
+if __name__=='__main__': unittest.main()

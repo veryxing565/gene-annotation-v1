@@ -9,8 +9,8 @@ wrapper uses POSIX locks, process groups, CPU affinity and fd-safe cleanup.
 Never use Python `-O` or `PYTHONOPTIMIZE`: core integrity checks use assertions.
 
 Allocate CPUs in your scheduler first. `threads` is 1–56 and cannot exceed
-the allocation's CPU affinity. Samples and filtering profiles run serially;
-native rules may parallelize within that allocation. `memory_mb` is a
+the allocation's CPU affinity. Samples run serially. Filtering profiles share the allocation in parallel.
+Protein assessments run serially after filtering. `memory_mb` is a
 Snakemake aggregate scheduling budget, **not an operating-system memory cap**;
 use your scheduler/cgroup for an enforced limit. `rule_memory_mb` is the
 configured native per-rule request, while some native rules have fixed requests.
@@ -84,13 +84,18 @@ image using a small real biological dataset before a large batch.
 
 ## Lineage caches: prepare before running
 
-Use compleasm 0.2.9 to download **both** `arachnida_odb12.2` and
+Prefer a local, prepopulated compleasm 0.2.9 library with **both** `arachnida_odb12.2` and
 `arthropoda_odb12.2` into a shared library directory. Follow its `download -h`
 for the exact interface of the installed version (use `--odb odb12.2`).
 The expected flat layout under `databases.compleasm` is:
 
 ```text
 compleasm/
+  file_versions.tsv
+  placement_files/    placement_files.done
+  eukaryota_odb12.2/  eukaryota_odb12.2.done
+  arachnida_odb12.2.done
+  arthropoda_odb12.2.done
   arachnida_odb12.2/{lengths_cutoff,scores_cutoff,refseq_db.faa.gz,hmms/...}
   arthropoda_odb12.2/{lengths_cutoff,scores_cutoff,refseq_db.faa.gz,hmms/...}
 ```

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Sequential BRAKER4, nine TSEBRA settings, text reports and verified selection."""
+"""BRAKER4, parallel TSEBRA filtering and ordered protein assessments."""
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import Counter
 import configparser
 import csv
@@ -20,7 +21,7 @@ try:
 except ImportError:
     import filter_engine as engine
 
-VERSION = 'gene-annotation-v1.0.0rc1'
+VERSION = 'gene-annotation-v1.1'
 PANEL = [('baseline', 1.0, 2, True), ('A', .9, 2, True), ('B', .8, 2, True),
          ('C', .8, 1, True), ('D', .8, 1, False), ('E', .75, 2, True),
          ('F', .70, 2, True), ('G', .60, 2, True), ('H', .50, 2, True)]
@@ -49,6 +50,19 @@ def assessment(path, lineage):
     found = re.search(r'lineage:\s*(\S+)', text)
     assert found and found.group(1) == lineage + '_odb12.2', str(path) + ' lineage mismatch'
     values = {key: int(value) for key, value in re.findall(r'^([SDFMI]):[^\n]*?,\s*(\d+)\s*$', text, re.M)}
+    # Protein mode omits the genome-only interspaced class. Verify all
+    # marker calls before normalizing this one schema difference.
+    if set(values) == set('SDFM'):
+        assignments = {}
+        with (path / 'full_table.tsv').open() as stream:
+            assert next(stream).rstrip().split('\t') == ['# Busco id', 'Status', 'Sequence', 'Score', 'Length']
+            for record in stream:
+                marker, category = record.rstrip().split('\t')[:2]
+                assert marker and category in ('Single', 'Duplicated', 'Fragmented', 'Missing')
+                assert assignments.setdefault(marker, category) == category
+        assert Counter(assignments.values()) == Counter(dict(
+            Single=values['S'], Duplicated=values['D'], Fragmented=values['F'], Missing=values['M']))
+        values['I'] = 0
     assert set(values) == set('SDFMI'), 'Missing compleasm categories'
     total = int(re.search(r'^N:\s*(\d+)', text, re.M).group(1))
     assert total > 0 and sum(values.values()) == total
@@ -306,6 +320,49 @@ def own_temporary(temporary, root):
     return owner
 
 
+def filter_panel(cfg, panel, root, threads):
+    """The baseline is BRAKER's native merge. Only A-H need new merges."""
+    assert [row[0] for row in panel] == [row[0] for row in PANEL]
+    requested = cfg.get('filter_workers', 8)
+    assert type(requested) is int and 1 <= requested <= 8
+    budget = int(cfg['runtime']['memory_mb'])
+    available = sorted(os.sched_getaffinity(0))[:threads]
+    assert len(available) == threads
+    pending = []
+    for label, intron, stasto, single in panel[1:]:
+        old = cfg.get('reuse_trials', {}).get(label)
+        case = root / '02_filtering' / label
+        if old or (case / 'complete.json').exists():
+            engine.verify_case(Path(old) if old else case, label, intron, stasto, single)
+        else:
+            pending.append((label, str(intron), str(stasto), single))
+
+    # Native GFF conversion requests at least 16 GB per active profile.
+    n = min(requested, len(pending), threads, max(1, budget // 16000))
+    slots = [available[i::n] for i in range(n)]
+    state = root / 'logs/current.json'
+    write_json(state, dict(stage='filtering', slots=slots, pending=[v[0] for v in pending], time=stamp()))
+
+    def worker(cpus, jobs):
+        original = os.sched_getaffinity(0)
+        try:
+            # Linux affinity is per thread. Each child inherits its own slot.
+            os.sched_setaffinity(0, cpus)
+            assert os.sched_getaffinity(0) == set(cpus)
+            for job in jobs:
+                engine.filter_profile(*job, cpus=cpus, memory=budget // n)
+                stats(engine.TMP / job[0] / 'output' / engine.SAMPLE)
+        finally:
+            os.sched_setaffinity(0, original)
+
+    if slots:
+        with ThreadPoolExecutor(max_workers=n) as pool:
+            futures = [pool.submit(worker, cpus, pending[i::n]) for i, cpus in enumerate(slots)]
+            for future in as_completed(futures):
+                future.result()
+    write_json(state, dict(stage='filters_ready', profiles=[v[0] for v in panel], time=stamp()))
+
+
 def run(cfg):
     if sys.flags.optimize:
         raise RuntimeError('Do not use Python optimization: runtime assertions must remain enabled')
@@ -346,6 +403,7 @@ def run(cfg):
         assert not any(samples[0].get(key, '') for key in ['fastq_r1', 'fastq_r2', 'bam_files', 'sra_ids', 'isoseq_bam', 'isoseq_fastq']), 'EP must not silently use RNA'
     template['paths']['samples_file'] = str(configdir / 'samples.csv')
     template['paths']['augustus_config_path'] = str(temporary / '01_braker/augustus_config')
+    template['paths']['compleasm_executable'] = engine.RUNTIME['compleasm']
     template['paths']['compleasm_download_path'] = engine.RUNTIME['compleasm_db']
     template['SLURM_ARGS']['cpus_per_task'] = str(threads)
     # memory_mb is the aggregate scheduler budget; preserve a smaller template
@@ -364,6 +422,7 @@ def run(cfg):
         for name in ('lengths_cutoff', 'scores_cutoff', 'refseq_db.faa.gz'):
             assert (database / name).is_file(), 'Missing compleasm cache file: ' + str(database / name)
         assert (database / 'hmms').is_dir() and any((database / 'hmms').iterdir()), 'Missing HMM cache'
+    engine.check_local_cache(engine.RUNTIME['compleasm_db'])
     target = assessment(Path(cfg['genome_compleasm_summary']).parent, 'arachnida')
     copy(Path(cfg['genome_compleasm_summary']), configdir / 'genome_compleasm.summary.txt')
     if cfg.get('reuse_braker_output'):
@@ -380,6 +439,10 @@ def run(cfg):
         engine.call(command, root / 'logs/braker.log', env)
         base = work / 'output' / sample
         assert (base / 'results/.done').is_file()
+    if cfg.get('reuse_braker_output'):
+        evidence = engine.no_symlinks(base / 'compleasm_hints.gff')
+        assert evidence.is_file() and evidence.stat().st_size > 0, 'Missing genome CDSpart evidence in reused predictions'
+        assert any(line.split('\t')[2:3] == ['CDSpart'] for line in lines(evidence)), 'No CDSpart evidence'
     assert (base / 'braker.aa').is_file()
     tsebra_log = (base / 'tsebra.log').read_text()
     assert 'single-exon gene filter active' in tsebra_log or 'single-exon gene filter inactive' in tsebra_log
@@ -391,9 +454,12 @@ def run(cfg):
         for relative in ('logs', 'benchmarks', 'augustus_config'):
             source, destination = temporary / '01_braker' / relative, root / '01_braker' / relative
             if source.is_dir():
-                engine.copy_tree(source, destination)
+                if relative == 'augustus_config':
+                    engine.archive_augustus(source, destination)
+                else:
+                    engine.copy_tree(source, destination)
         for name in ('augustus.hints.gtf', 'augustus.hints.aa', 'augustus.hints.fixed.gtf',
-                     'tsebra.log', 'software_versions.tsv', 'hintsfile.gff', 'hintsfile_iter2.gff'):
+                     'tsebra.log', 'software_versions.tsv', 'hintsfile.gff', 'hintsfile_iter2.gff', 'compleasm_hints.gff'):
             if (base / name).is_file():
                 copy(base / name, root / '01_braker/key_intermediates' / name)
     archive = root / '01_braker/upstream'
@@ -410,6 +476,9 @@ def run(cfg):
     baseline.mkdir(exist_ok=True)
     # Materialize baseline archives: result checksum checks never follow links.
     engine.copy_tree(root / '01_braker/results/annotation', baseline / 'results/annotation')
+    stats(baseline / 'results/annotation')
+    filter_panel(cfg, panel, root, threads)
+    write_json(root / 'logs/current.json', dict(stage='assessing', trial='baseline', time=stamp()))
     for lineage in ('arachnida', 'arthropoda'):
         destination = baseline / 'results' / ('compleasm_' + lineage)
         source = cfg.get('baseline_assessments', {}).get(lineage)
@@ -437,8 +506,11 @@ def run(cfg):
                 completion['results'] = str(case / 'results')
                 write_json(case / 'complete.json', completion)
                 write_json(case / 'reused_from.json', dict(path=str(old), verified_upstream=True))
+            elif (case / 'complete.json').exists():
+                engine.verify_case(case, label, intron, stasto, single)
             else:
-                engine.one(label, str(intron), str(stasto), single)
+                write_json(root / 'logs/current.json', dict(stage='assessing', trial=label, time=stamp()))
+                engine.assess_and_publish(label)
         verify_manifest(case / 'results')
         row = collect_case(case, label, (intron, stasto, single))
         assert row['assessments']['arachnida']['N'] == target['N'], 'Reference marker count mismatch'

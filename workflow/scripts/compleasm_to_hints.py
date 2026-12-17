@@ -42,7 +42,6 @@ def run_simple_process(args_lst):
         print(" ".join(args_lst))
         result = subprocess.run(
             args_lst, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=myenv)
-        print("Suceeded in executing command.")
         if(result.returncode == 0):
             return(result)
         else:
@@ -175,7 +174,7 @@ def main():
             for line in hints_lines:
                 out_handle.write(line)
     except IOError:
-        print("Failed to open file", args.out)
+        raise
 
     # print the BUSCO scores for genome level statistics to STDOUT
     print("The following BUSCOs were found in the genome:")

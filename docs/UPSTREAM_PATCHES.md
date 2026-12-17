@@ -170,3 +170,17 @@ Future changes to vendored files should retain the original headers and carry
 a dated modification note, a clear description of the change, and updated
 source checksums. Do not describe a local compatibility patch as an upstream
 bug fix unless it has actually been accepted upstream.
+
+### Local database and scheduling changes in 1.1
+
+The genome hint rule calls the configured host compleasm with the supplied
+library. Failed commands, missing summaries and empty CDSpart evidence now
+stop the run. The native report no longer starts a separate protein analysis.
+All protein-mode evaluation is handled by the ordered two-lineage panel.
+The protein parser accepts a four-category summary only after reconciling
+every distinct marker with the full table. The genome-only interspaced
+category is recorded as zero for that schema.
+
+The archive copies the contents of the known AUGUSTUS alias
+`profile/default.qij -> blosum62.qij` from the same directory. The original
+configuration remains intact. All other links in archived trees are rejected.
